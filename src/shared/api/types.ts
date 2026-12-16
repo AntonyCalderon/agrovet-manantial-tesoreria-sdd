@@ -1,0 +1,10 @@
+export type Store = { id: string; code: string; name: string; status: 'activo' | 'inactivo' };
+export type User = { id: string; name: string; email: string; status: 'activo' | 'inactivo'; roleIds: string[]; storeIds: string[] };
+export type AuthContext = { user: User; roleNames: string[]; permissionCodes: string[]; stores: Store[]; csrfToken: string };
+export type Account = { id: string; code: string; name: string; type: 'ingreso' | 'egreso'; status: 'activo' | 'inactivo' };
+export type Concept = { id: string; name: string; accountId: string | null; status: 'activo' | 'inactivo' };
+export type Transaction = { id: string; storeId: string; storeName: string; accountId: string; accountName: string; type: 'ingreso' | 'egreso'; conceptId: string | null; conceptText: string; amount: string; currency: 'PEN'; operationDate: string; registeredAt: string; createdBy: string; createdByName?:string; status: 'vigente' | 'anulada'; version: number; annulment?:{reason:string;by:string;at:string}|null };
+export type TransactionPage = {items:Transaction[];page:number;pageSize:number;total:number};
+export type FinancialEvent = {id:string;transactionId:string;storeId:string;action:'registro'|'modificacion'|'anulacion';actorId:string;occurredAt:string;reason:string|null;before:Record<string,unknown>|null;after:Record<string,unknown>};
+export type StoreBalance = { storeId: string; currency: 'PEN'; income: string; expense: string; balance: string };
+export type ApiError = { code: string; message: string; details?: Record<string, unknown> };

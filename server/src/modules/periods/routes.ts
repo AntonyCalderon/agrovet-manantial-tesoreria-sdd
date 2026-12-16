@@ -1,0 +1,2 @@
+import { Router } from 'express';import { requireSession } from '../../middleware/session.js';import { csrf } from '../../middleware/csrf.js';import { permit } from '../../middleware/authorize.js';import * as c from './controller.js';
+export const periodRoutes=Router();periodRoutes.use(requireSession);periodRoutes.get('/periods',c.getPeriods);periodRoutes.post('/periods/:storeId/:month/close',csrf,permit('periods.close'),c.postClose);

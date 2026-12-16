@@ -1,0 +1,2 @@
+import { describe,it,expect } from 'vitest';import { cents,positiveCents,money } from '../../src/shared/money.js';
+describe('PEN exacto',()=>{it('suma y resta céntimos sin punto flotante',()=>{expect(money(positiveCents('100.00')-positiveCents('30.00'))).toBe('70.00');expect(money(cents('0.01')+cents('0.02'))).toBe('0.03')});it('rechaza negativos, cero y precisión inválida',()=>{for(const value of ['0.00','-1.00','1.001','1e3','NaN','1,00'])expect(()=>positiveCents(value)).toThrow()});it('formatea saldo negativo',()=>expect(money(-2000n)).toBe('-20.00'))});

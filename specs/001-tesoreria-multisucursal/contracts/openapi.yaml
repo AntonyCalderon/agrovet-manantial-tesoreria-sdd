@@ -1,0 +1,1085 @@
+openapi: 3.0.3
+info:
+  title: Agrovet Manantial - Tesorería multisucursal
+  version: 0.1.0
+  description: >-
+    Contrato propuesto para el MVP. Documenta operaciones; no indica que estén
+    implementadas. Todas las fechas y horas se intercambian en ISO 8601.
+    Salvo /auth/login, cualquier operación sin sesión válida devuelve 401;
+    una operación sin permiso, fuera de ámbito o sin CSRF válido devuelve 403.
+    Cada operación es autorizada de nuevo en el backend.
+servers:
+  - url: /api
+tags:
+  - name: Autenticación
+  - name: Acceso
+  - name: Tiendas
+  - name: Catálogos
+  - name: Periodos
+  - name: Transacciones
+  - name: Reportes
+  - name: Auditoría
+security:
+  - sessionCookie: []
+paths:
+  /auth/login:
+    post:
+      tags: [Autenticación]
+      summary: Iniciar sesión
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, format: password }
+      responses:
+        '200':
+          description: Sesión iniciada; establece cookie HttpOnly, Secure y SameSite.
+          headers:
+            Set-Cookie:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthContext' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /auth/logout:
+    post:
+      tags: [Autenticación]
+      summary: Cerrar y revocar sesión
+      parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
+      responses:
+        '204': { description: Sesión cerrada; se invalida la cookie. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /auth/me:
+    get:
+      tags: [Autenticación]
+      summary: Identidad, permisos efectivos y tiendas visibles
+      responses:
+        '200':
+          description: Contexto del usuario autenticado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthContext' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /users:
+    get:
+      tags: [Acceso]
+      summary: Listar usuarios
+      description: Solo Sistemas. No devuelve hashes de contraseña.
+      responses:
+        '200':
+          description: Usuarios administrables.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Acceso]
+      summary: Dar de alta un usuario
+      description: Solo Sistemas; no existe alta pública.
+      parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateUser' }
+      responses:
+        '201':
+          description: Usuario creado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /users/{userId}:
+    patch:
+      tags: [Acceso]
+      summary: Cambiar datos, roles, tiendas o estado de usuario
+      description: Solo Sistemas. La contraseña se cambia mediante password nuevo y nunca se devuelve.
+      parameters:
+        - { $ref: '#/components/parameters/UserId' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateUser' }
+      responses:
+        '200':
+          description: Usuario actualizado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /roles:
+    get:
+      tags: [Acceso]
+      summary: Listar roles y permisos asignados
+      description: Solo Sistemas.
+      responses:
+        '200':
+          description: Roles configurados.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Role' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Acceso]
+      summary: Crear rol
+      description: Solo Sistemas. El rol no confiere ámbitos de tienda por sí solo.
+      parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RoleInput' }
+      responses:
+        '201':
+          description: Rol creado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Role' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /roles/{roleId}:
+    patch:
+      tags: [Acceso]
+      summary: Ajustar nombre o permisos de rol
+      description: Solo Sistemas. Cada permiso nuevo se aplica en backend.
+      parameters:
+        - { $ref: '#/components/parameters/RoleId' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RolePatch' }
+      responses:
+        '200':
+          description: Rol actualizado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Role' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /permissions:
+    get:
+      tags: [Acceso]
+      summary: Listar permisos disponibles para configurar roles
+      description: Solo Sistemas. El catálogo de códigos es controlado por la aplicación.
+      responses:
+        '200':
+          description: Permisos disponibles.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Permission' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /stores:
+    get:
+      tags: [Tiendas]
+      summary: Listar tiendas visibles
+      description: Sistemas ve el catálogo; los demás solo su ámbito autorizado.
+      responses:
+        '200':
+          description: Tiendas visibles.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Store' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Tiendas]
+      summary: Crear tienda
+      description: Solo Sistemas.
+      parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StoreInput' }
+      responses:
+        '201':
+          description: Tienda creada.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Store' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /stores/{storeId}:
+    patch:
+      tags: [Tiendas]
+      summary: Actualizar tienda
+      description: Solo Sistemas; no se elimina una tienda con historial.
+      parameters:
+        - { $ref: '#/components/parameters/StoreId' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StorePatch' }
+      responses:
+        '200':
+          description: Tienda actualizada.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Store' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /stores/{storeId}/balance:
+    get:
+      tags: [Tiendas]
+      summary: Saldo vigente de una tienda
+      description: Suma ingresos menos egresos vigentes; excluye anuladas, sin datos de muestra.
+      parameters: [{ $ref: '#/components/parameters/StoreId' }]
+      responses:
+        '200':
+          description: Saldo actual calculado de datos persistidos.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StoreBalance' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /accounts:
+    get:
+      tags: [Catálogos]
+      summary: Listar categorías financieras
+      parameters:
+        - in: query
+          name: status
+          schema: { $ref: '#/components/schemas/Status' }
+        - in: query
+          name: type
+          schema: { $ref: '#/components/schemas/TransactionType' }
+      responses:
+        '200':
+          description: Cuentas visibles.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Account' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Catálogos]
+      summary: Crear categoría financiera
+      description: Solo Sistemas o administrador con permiso de configuración.
+      parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AccountInput' }
+      responses:
+        '201':
+          description: Cuenta creada.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Account' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /accounts/{accountId}:
+    patch:
+      tags: [Catálogos]
+      summary: Editar o inactivar cuenta
+      description: No elimina cuentas usadas en transacciones. El tipo de una cuenta usada históricamente no se altera.
+      parameters:
+        - { $ref: '#/components/parameters/AccountId' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AccountPatch' }
+      responses:
+        '200':
+          description: Cuenta actualizada.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Account' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /concepts:
+    get:
+      tags: [Catálogos]
+      summary: Listar conceptos de catálogo
+      parameters:
+        - in: query
+          name: status
+          schema: { $ref: '#/components/schemas/Status' }
+      responses:
+        '200':
+          description: Conceptos visibles.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Concept' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Catálogos]
+      summary: Crear concepto de catálogo
+      description: Solo administrador autorizado.
+      parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConceptInput' }
+      responses:
+        '201':
+          description: Concepto creado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Concept' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /concepts/{conceptId}:
+    patch:
+      tags: [Catálogos]
+      summary: Editar o inactivar concepto
+      parameters:
+        - { $ref: '#/components/parameters/ConceptId' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConceptPatch' }
+      responses:
+        '200':
+          description: Concepto actualizado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Concept' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /periods:
+    get:
+      tags: [Periodos]
+      summary: Listar estados de periodos mensuales por tienda
+      parameters:
+        - in: query
+          name: storeId
+          schema: { type: string, format: uuid }
+        - in: query
+          name: fromMonth
+          schema: { $ref: '#/components/schemas/Month' }
+        - in: query
+          name: toMonth
+          schema: { $ref: '#/components/schemas/Month' }
+      responses:
+        '200':
+          description: Periodos del ámbito autorizado.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Period' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /periods/{storeId}/{month}/close:
+    post:
+      tags: [Periodos]
+      summary: Cerrar mes de una tienda
+      description: Solo contador autorizado en la tienda; no se reabre en el MVP.
+      parameters:
+        - { $ref: '#/components/parameters/StoreId' }
+        - { $ref: '#/components/parameters/Month' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      responses:
+        '200':
+          description: Periodo cerrado, con responsable y fecha.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Period' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /transactions:
+    get:
+      tags: [Transacciones]
+      summary: Buscar y filtrar movimientos del ámbito autorizado
+      description: El filtro temporal usa fecha de operación. `status=annulled` alimenta la pantalla de anuladas.
+      parameters:
+        - in: query
+          name: q
+          schema: { type: string, maxLength: 120 }
+        - in: query
+          name: from
+          schema: { type: string, format: date }
+        - in: query
+          name: to
+          schema: { type: string, format: date }
+        - in: query
+          name: storeId
+          schema: { type: string, format: uuid }
+        - in: query
+          name: accountId
+          schema: { type: string, format: uuid }
+        - in: query
+          name: status
+          schema: { $ref: '#/components/schemas/TransactionStatus' }
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+      responses:
+        '200':
+          description: Página ordenada por fecha de operación y registro descendentes.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TransactionPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Transacciones]
+      summary: Registrar ingreso o egreso
+      description: >-
+        Cajero autorizado en su tienda. La cuenta define ingreso o egreso. El egreso
+        que supera el saldo vigente de la tienda devuelve 409 sin escritura si
+        confirmInsufficientBalance=false. Tras mostrar advertencia, el cliente
+        repite con una clave de idempotencia nueva, confirmInsufficientBalance=true
+        y acknowledgedBalance igual al saldo advertido. El servidor recalcula
+        bajo bloqueo; si aún falta saldo y el saldo cambió, devuelve un nuevo 409
+        para volver a advertir. Un reintento idéntico conserva su clave.
+      parameters:
+        - { $ref: '#/components/parameters/CsrfToken' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateTransaction' }
+      responses:
+        '201':
+          description: Movimiento registrado una sola vez.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Transaction' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /transactions/{transactionId}:
+    get:
+      tags: [Transacciones]
+      summary: Ver detalle de movimiento
+      parameters: [{ $ref: '#/components/parameters/TransactionId' }]
+      responses:
+        '200':
+          description: Movimiento del ámbito autorizado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Transaction' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Transacciones]
+      summary: Corregir movimiento vigente
+      description: >-
+        Cajero en su tienda o contador en su ámbito. Verifica versión, permiso,
+        periodo origen y destino, cuenta y monto. Guarda auditoría en la misma
+        transacción. Si un cambio crea o aumenta un egreso superior al saldo de
+        tienda, aplica el mismo protocolo de confirmación que el alta.
+      parameters:
+        - { $ref: '#/components/parameters/TransactionId' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+        - { $ref: '#/components/parameters/IfMatch' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateTransaction' }
+      responses:
+        '200':
+          description: Movimiento corregido con nueva versión.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Transaction' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /transactions/{transactionId}/annul:
+    post:
+      tags: [Transacciones]
+      summary: Anular lógicamente una transacción
+      description: >-
+        Cajero en su tienda o contador en su ámbito. No crea transacción inversa;
+        el saldo se calcula omitiendo la transacción anulada. Rechaza segunda
+        anulación y periodo cerrado.
+      parameters:
+        - { $ref: '#/components/parameters/TransactionId' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+        - { $ref: '#/components/parameters/IfMatch' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        '200':
+          description: Transacción anulada.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Transaction' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /transactions/{transactionId}/history:
+    get:
+      tags: [Auditoría]
+      summary: Consultar historial inmutable de un movimiento
+      parameters: [{ $ref: '#/components/parameters/TransactionId' }]
+      responses:
+        '200':
+          description: Eventos en orden cronológico.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/FinancialEvent' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /reports/summary:
+    get:
+      tags: [Reportes]
+      summary: Totales vigentes y desglose por tienda
+      description: >-
+        Solo datos persistidos y tiendas autorizadas; las anuladas no se suman.
+        `net` es ingresos menos egresos del rango y filtros elegidos, no un
+        saldo bancario ni el saldo vigente total de la tienda. Para este último,
+        usar /stores/{storeId}/balance sin filtro temporal.
+      parameters:
+        - in: query
+          name: from
+          required: true
+          schema: { type: string, format: date }
+        - in: query
+          name: to
+          required: true
+          schema: { type: string, format: date }
+        - in: query
+          name: storeId
+          schema: { type: string, format: uuid }
+        - in: query
+          name: accountId
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Totales del periodo filtrado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReportSummary' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /audit/financial-events:
+    get:
+      tags: [Auditoría]
+      summary: Revisar operaciones financieras auditadas
+      description: Contador autorizado en las tiendas de su ámbito; Sistemas no recibe acceso financiero implícito.
+      parameters:
+        - in: query
+          name: from
+          schema: { type: string, format: date }
+        - in: query
+          name: to
+          schema: { type: string, format: date }
+        - in: query
+          name: storeId
+          schema: { type: string, format: uuid }
+        - in: query
+          name: transactionId
+          schema: { type: string, format: uuid }
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+      responses:
+        '200':
+          description: Página de eventos del ámbito autorizado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FinancialEventPage' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: agrovet_session
+      description: Sesión opaca almacenada y revocable del lado del servidor.
+  parameters:
+    CsrfToken:
+      in: header
+      name: X-CSRF-Token
+      required: true
+      schema: { type: string }
+      description: Token emitido en AuthContext para mutaciones autenticadas.
+    IdempotencyKey:
+      in: header
+      name: Idempotency-Key
+      required: true
+      schema: { type: string, format: uuid }
+      description: >-
+        Clave única por actor y solicitud financiera. Reintentos idénticos
+        devuelven el mismo resultado sin duplicar; una clave con cuerpo distinto
+        produce 409. Una solicitud rechazada por saldo sin confirmación no se
+        persiste y la confirmación usa clave nueva.
+    IfMatch:
+      in: header
+      name: If-Match
+      required: true
+      schema: { type: string, pattern: '^"[1-9][0-9]*"$' }
+      description: Versión citada del movimiento, por ejemplo "3".
+    StoreId:
+      in: path
+      name: storeId
+      required: true
+      schema: { type: string, format: uuid }
+    UserId:
+      in: path
+      name: userId
+      required: true
+      schema: { type: string, format: uuid }
+    RoleId:
+      in: path
+      name: roleId
+      required: true
+      schema: { type: string, format: uuid }
+    AccountId:
+      in: path
+      name: accountId
+      required: true
+      schema: { type: string, format: uuid }
+    ConceptId:
+      in: path
+      name: conceptId
+      required: true
+      schema: { type: string, format: uuid }
+    TransactionId:
+      in: path
+      name: transactionId
+      required: true
+      schema: { type: string, format: uuid }
+    Month:
+      in: path
+      name: month
+      required: true
+      schema: { $ref: '#/components/schemas/Month' }
+    Page:
+      in: query
+      name: page
+      schema: { type: integer, minimum: 1, default: 1 }
+    PageSize:
+      in: query
+      name: pageSize
+      schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+  responses:
+    BadRequest:
+      description: Parámetros o formato inválidos.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    Unauthorized:
+      description: Sesión ausente o inválida.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    Forbidden:
+      description: Permiso, ámbito o token CSRF insuficiente.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    NotFound:
+      description: Recurso inexistente o no visible en el ámbito del usuario.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    Conflict:
+      description: >-
+        Conflicto de estado o negocio: PERIOD_CLOSED, ALREADY_ANNULLED,
+        VERSION_CONFLICT, IDEMPOTENCY_KEY_REUSED,
+        INSUFFICIENT_BALANCE_CONFIRMATION_REQUIRED o BALANCE_CHANGED.
+        Para los dos últimos, details incluye storeId, currentBalance
+        decimal-string PEN y currency=PEN; no se ha realizado ninguna escritura.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    Unprocessable:
+      description: Datos de dominio inválidos, incluidos importes no positivos o precisión excesiva.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    TooManyRequests:
+      description: Demasiados intentos de acceso.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+  schemas:
+    ApiError:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string, example: PERIOD_CLOSED }
+        message: { type: string, example: El periodo de operación está cerrado. }
+        details: { type: object, additionalProperties: true }
+    Money:
+      type: string
+      pattern: '^[0-9]{1,16}(\.[0-9]{2})$'
+      example: '1250.00'
+      description: PEN exacto con dos decimales; nunca número JSON binario.
+    PositiveMoney:
+      allOf:
+        - { $ref: '#/components/schemas/Money' }
+      description: Valor mayor que 0.00, validado por regla de negocio.
+    Month:
+      type: string
+      pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'
+      example: '2026-12'
+    Status:
+      type: string
+      enum: [active, inactive]
+    TransactionType:
+      type: string
+      enum: [ingreso, egreso]
+    TransactionStatus:
+      type: string
+      enum: [vigente, anulada]
+    Store:
+      type: object
+      required: [id, code, name, status]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        status: { $ref: '#/components/schemas/Status' }
+    StoreInput:
+      type: object
+      additionalProperties: false
+      required: [code, name]
+      properties:
+        code: { type: string, minLength: 1, maxLength: 40 }
+        name: { type: string, minLength: 1, maxLength: 120 }
+    StorePatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        status: { $ref: '#/components/schemas/Status' }
+    Permission:
+      type: object
+      required: [code, description]
+      properties:
+        code: { type: string }
+        description: { type: string }
+    Role:
+      type: object
+      required: [id, code, name, permissionCodes]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        permissionCodes:
+          type: array
+          uniqueItems: true
+          items: { type: string }
+    RoleInput:
+      type: object
+      additionalProperties: false
+      required: [code, name, permissionCodes]
+      properties:
+        code: { type: string, minLength: 1, maxLength: 80 }
+        name: { type: string, minLength: 1, maxLength: 80 }
+        permissionCodes:
+          type: array
+          uniqueItems: true
+          items: { type: string }
+    RolePatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        permissionCodes:
+          type: array
+          uniqueItems: true
+          items: { type: string }
+    User:
+      type: object
+      required: [id, name, email, status, roleIds, storeIds]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: string, format: email }
+        status: { $ref: '#/components/schemas/Status' }
+        roleIds:
+          type: array
+          uniqueItems: true
+          items: { type: string, format: uuid }
+        storeIds:
+          type: array
+          uniqueItems: true
+          items: { type: string, format: uuid }
+    CreateUser:
+      type: object
+      additionalProperties: false
+      required: [name, email, password, roleIds, storeIds]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        email: { type: string, format: email }
+        password: { type: string, minLength: 12, writeOnly: true }
+        roleIds:
+          type: array
+          uniqueItems: true
+          items: { type: string, format: uuid }
+        storeIds:
+          type: array
+          uniqueItems: true
+          items: { type: string, format: uuid }
+    UpdateUser:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        email: { type: string, format: email }
+        password: { type: string, minLength: 12, writeOnly: true }
+        status: { $ref: '#/components/schemas/Status' }
+        roleIds:
+          type: array
+          uniqueItems: true
+          items: { type: string, format: uuid }
+        storeIds:
+          type: array
+          uniqueItems: true
+          items: { type: string, format: uuid }
+    AuthContext:
+      type: object
+      required: [user, roleNames, permissionCodes, stores, csrfToken]
+      properties:
+        user: { $ref: '#/components/schemas/User' }
+        roleNames:
+          type: array
+          items: { type: string }
+        permissionCodes:
+          type: array
+          items: { type: string }
+        stores:
+          type: array
+          items: { $ref: '#/components/schemas/Store' }
+        csrfToken: { type: string, description: Token para encabezado X-CSRF-Token. }
+    Account:
+      type: object
+      required: [id, name, code, type, status]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        code: { type: string }
+        type: { $ref: '#/components/schemas/TransactionType' }
+        status: { $ref: '#/components/schemas/Status' }
+    AccountInput:
+      type: object
+      additionalProperties: false
+      required: [name, code, type]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        code: { type: string, minLength: 1, maxLength: 40 }
+        type: { $ref: '#/components/schemas/TransactionType' }
+    AccountPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        code: { type: string, minLength: 1, maxLength: 40 }
+        status: { $ref: '#/components/schemas/Status' }
+    Concept:
+      type: object
+      required: [id, name, status]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        accountId: { type: string, format: uuid, nullable: true, description: Cuenta vinculada opcional; un valor nulo deja el concepto disponible para cualquier cuenta. }
+        status: { $ref: '#/components/schemas/Status' }
+    ConceptInput:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 160 }
+        accountId: { type: string, format: uuid, nullable: true }
+    ConceptPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 160 }
+        accountId: { type: string, format: uuid, nullable: true }
+        status: { $ref: '#/components/schemas/Status' }
+    Period:
+      type: object
+      required: [storeId, month, status]
+      properties:
+        storeId: { type: string, format: uuid }
+        month: { $ref: '#/components/schemas/Month' }
+        status: { type: string, enum: [abierto, cerrado] }
+        closedBy: { type: string, format: uuid, nullable: true }
+        closedAt: { type: string, format: date-time, nullable: true }
+    StoreBalance:
+      type: object
+      required: [storeId, currency, income, expense, balance]
+      properties:
+        storeId: { type: string, format: uuid }
+        currency: { type: string, enum: [PEN] }
+        income: { $ref: '#/components/schemas/Money' }
+        expense: { $ref: '#/components/schemas/Money' }
+        balance: { type: string, pattern: '^-?[0-9]{1,16}\.[0-9]{2}$', example: '-20.00' }
+    Transaction:
+      type: object
+      required: [id, storeId, storeName, accountId, accountName, type, conceptText, amount, currency, operationDate, registeredAt, createdBy, status, version]
+      properties:
+        id: { type: string, format: uuid }
+        storeId: { type: string, format: uuid }
+        storeName: { type: string }
+        accountId: { type: string, format: uuid }
+        accountName: { type: string }
+        type: { $ref: '#/components/schemas/TransactionType' }
+        conceptId: { type: string, format: uuid, nullable: true, description: Si el concepto está vinculado a una cuenta, debe coincidir con accountId. }
+        conceptText: { type: string }
+        amount: { $ref: '#/components/schemas/PositiveMoney' }
+        currency: { type: string, enum: [PEN] }
+        operationDate: { type: string, format: date }
+        registeredAt: { type: string, format: date-time }
+        createdBy: { type: string, format: uuid }
+        createdByName: { type: string }
+        status: { $ref: '#/components/schemas/TransactionStatus' }
+        version: { type: integer, minimum: 1 }
+        annulment:
+          nullable: true
+          allOf: [{ $ref: '#/components/schemas/Annulment' }]
+    Annulment:
+      type: object
+      required: [reason, by, at]
+      properties:
+        reason: { type: string }
+        by: { type: string, format: uuid }
+        at: { type: string, format: date-time }
+    CreateTransaction:
+      type: object
+      additionalProperties: false
+      required: [storeId, accountId, conceptText, amount, operationDate]
+      properties:
+        storeId: { type: string, format: uuid }
+        accountId: { type: string, format: uuid }
+        conceptId: { type: string, format: uuid, nullable: true }
+        conceptText: { type: string, minLength: 1, maxLength: 500 }
+        amount: { $ref: '#/components/schemas/PositiveMoney' }
+        operationDate: { type: string, format: date }
+        confirmInsufficientBalance: { type: boolean, default: false }
+        acknowledgedBalance: { type: string, pattern: '^-?[0-9]{1,16}\.[0-9]{2}$', description: Requerido cuando se confirma saldo insuficiente. }
+    UpdateTransaction:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        accountId: { type: string, format: uuid }
+        conceptId: { type: string, format: uuid, nullable: true }
+        conceptText: { type: string, minLength: 1, maxLength: 500 }
+        amount: { $ref: '#/components/schemas/PositiveMoney' }
+        operationDate: { type: string, format: date }
+        confirmInsufficientBalance: { type: boolean, default: false }
+        acknowledgedBalance: { type: string, pattern: '^-?[0-9]{1,16}\.[0-9]{2}$' }
+    TransactionPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Transaction' }
+        page: { type: integer, minimum: 1 }
+        pageSize: { type: integer, minimum: 1 }
+        total: { type: integer, minimum: 0 }
+    FinancialEvent:
+      type: object
+      required: [id, transactionId, storeId, action, actorId, occurredAt]
+      properties:
+        id: { type: string, format: uuid }
+        transactionId: { type: string, format: uuid }
+        storeId: { type: string, format: uuid }
+        action: { type: string, enum: [registro, modificacion, anulacion] }
+        actorId: { type: string, format: uuid }
+        occurredAt: { type: string, format: date-time }
+        reason: { type: string, nullable: true }
+        before: { type: object, nullable: true, additionalProperties: true, description: Snapshot financiero previo; importes como strings. }
+        after: { type: object, nullable: true, additionalProperties: true, description: Snapshot financiero posterior; importes como strings. }
+    FinancialEventPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/FinancialEvent' }
+        page: { type: integer, minimum: 1 }
+        pageSize: { type: integer, minimum: 1 }
+        total: { type: integer, minimum: 0 }
+    ReportSummary:
+      type: object
+      required: [from, to, currency, income, expense, net, byStore]
+      description: Resumen del rango y filtros; net es el saldo neto de ese conjunto.
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        currency: { type: string, enum: [PEN] }
+        income: { $ref: '#/components/schemas/Money' }
+        expense: { $ref: '#/components/schemas/Money' }
+        net: { type: string, pattern: '^-?[0-9]{1,16}\.[0-9]{2}$' }
+        byStore:
+          type: array
+          items:
+            type: object
+            required: [storeId, storeName, income, expense, net]
+            properties:
+              storeId: { type: string, format: uuid }
+              storeName: { type: string }
+              income: { $ref: '#/components/schemas/Money' }
+              expense: { $ref: '#/components/schemas/Money' }
+              net: { type: string, pattern: '^-?[0-9]{1,16}\.[0-9]{2}$' }

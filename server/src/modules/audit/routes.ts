@@ -1,0 +1,2 @@
+import { Router } from 'express';import { requireSession } from '../../middleware/session.js';import { permit } from '../../middleware/authorize.js';import * as c from './controller.js';
+export const auditRoutes=Router();auditRoutes.use(requireSession);auditRoutes.get('/transactions/:transactionId/history',permit('transactions.read'),c.history);auditRoutes.get('/audit/financial-events',permit('audit.read'),c.financialEvents);

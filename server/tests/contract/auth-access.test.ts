@@ -1,0 +1,2 @@
+import { describe,it,expect } from 'vitest';import { readFileSync } from 'node:fs';
+const source=readFileSync(new URL('../../../specs/001-tesoreria-multisucursal/contracts/openapi.yaml',import.meta.url),'utf8');describe('contrato acceso',()=>{it('exige CSRF y cookie de sesión',()=>{expect(source).toContain('X-CSRF-Token');expect(source).toContain('sessionCookie');expect(source).toContain('/auth/login:')})});

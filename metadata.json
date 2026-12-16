@@ -1,0 +1,6 @@
+{
+  "name": "Agrovet Manantial - Transacciones",
+  "description": "Módulo financiero para el registro de transacciones de caja y anulación de transacciones con auditoría.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

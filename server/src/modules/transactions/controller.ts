@@ -1,0 +1,7 @@
+import type { RequestHandler } from 'express';import { createTransaction,changeTransaction,annulTransaction } from './service.js';
+import { getTransaction,listTransactions } from './queryService.js';
+export const postTransaction:RequestHandler=async(req,res,next)=>{try{res.status(201).json(await createTransaction(req.identity!,req.body,req.header('Idempotency-Key')??''))}catch(e){next(e)}};
+export const getTransactions:RequestHandler=async(req,res,next)=>{try{res.json(await listTransactions(req.identity!,req.query))}catch(e){next(e)}};
+export const getTransactionById:RequestHandler=async(req,res,next)=>{try{const value=await getTransaction(req.identity!,req.params.transactionId);res.status(value?200:404).json(value??{code:'NOT_FOUND',message:'No encontrado'})}catch(e){next(e)}};
+export const patchTransaction:RequestHandler=async(req,res,next)=>{try{const value=await changeTransaction(req.identity!,req.params.transactionId,req.body,req.header('Idempotency-Key')??'',req.header('If-Match')??'');res.status(value?200:404).json(value??{code:'NOT_FOUND',message:'No encontrado'})}catch(e){next(e)}};
+export const postAnnulment:RequestHandler=async(req,res,next)=>{try{const value=await annulTransaction(req.identity!,req.params.transactionId,req.body?.reason,req.header('Idempotency-Key')??'',req.header('If-Match')??'');res.status(value?200:404).json(value??{code:'NOT_FOUND',message:'No encontrado'})}catch(e){next(e)}};

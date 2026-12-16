@@ -1,0 +1,14 @@
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+CREATE TABLE users (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), email text NOT NULL, full_name text NOT NULL CHECK (length(trim(full_name))>0), password_hash text NOT NULL, active boolean NOT NULL DEFAULT true, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());
+CREATE UNIQUE INDEX users_email_unique ON users (lower(email));
+CREATE TABLE roles (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), code text NOT NULL UNIQUE, name text NOT NULL, active boolean NOT NULL DEFAULT true);
+CREATE TABLE permissions (code text PRIMARY KEY, description text NOT NULL);
+CREATE TABLE user_roles (user_id uuid NOT NULL REFERENCES users(id) ON DELETE RESTRICT, role_id uuid NOT NULL REFERENCES roles(id) ON DELETE RESTRICT, PRIMARY KEY(user_id,role_id));
+CREATE TABLE role_permissions (role_id uuid NOT NULL REFERENCES roles(id) ON DELETE RESTRICT, permission_code text NOT NULL REFERENCES permissions(code) ON DELETE RESTRICT, PRIMARY KEY(role_id,permission_code));
+CREATE TABLE stores (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), code text NOT NULL UNIQUE, name text NOT NULL, active boolean NOT NULL DEFAULT true, created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE user_stores (user_id uuid NOT NULL REFERENCES users(id) ON DELETE RESTRICT, store_id uuid NOT NULL REFERENCES stores(id) ON DELETE RESTRICT, PRIMARY KEY(user_id,store_id));
+CREATE INDEX user_stores_store_idx ON user_stores(store_id,user_id);
+CREATE TABLE auth_sessions (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid NOT NULL REFERENCES users(id) ON DELETE RESTRICT, token_hash text NOT NULL UNIQUE, csrf_hash text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL, revoked_at timestamptz, CHECK (expires_at>created_at));
+CREATE INDEX auth_sessions_user_idx ON auth_sessions(user_id);
+CREATE TABLE financial_accounts (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), code text NOT NULL UNIQUE, name text NOT NULL CHECK(length(trim(name))>0), type text NOT NULL CHECK(type IN ('ingreso','egreso')), active boolean NOT NULL DEFAULT true, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE financial_concepts (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text NOT NULL CHECK(length(trim(name))>0), account_id uuid REFERENCES financial_accounts(id) ON DELETE RESTRICT, active boolean NOT NULL DEFAULT true, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());

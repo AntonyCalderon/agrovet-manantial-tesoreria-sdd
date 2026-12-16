@@ -1,0 +1,2 @@
+import { Router } from 'express';import { requireSession } from '../../middleware/session.js';import { csrf } from '../../middleware/csrf.js';import { permit } from '../../middleware/authorize.js';import * as c from './controller.js';
+export const storeRoutes=Router();storeRoutes.use(requireSession);storeRoutes.get('/stores',c.getStores);storeRoutes.post('/stores',csrf,permit('stores.manage'),c.postStore);storeRoutes.patch('/stores/:storeId',csrf,permit('stores.manage'),c.patchStore);
